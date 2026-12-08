@@ -1,0 +1,60 @@
+{
+  "puzzle_id": "venue-two-zones",
+  "field_order": ["k"],
+  "fields": {
+    "k": {
+      "literals": ["a", "b", "c", "d", "e"]
+    }
+  },
+  "truth": {
+    "k": "d"
+  },
+  "statements": [
+    {"key": "eq_a", "kind": "eq", "var": "k", "value": "a", "text": "谜底是 A"},
+    {"key": "eq_b", "kind": "eq", "var": "k", "value": "b", "text": "谜底是 B"},
+    {"key": "eq_c", "kind": "eq", "var": "k", "value": "c", "text": "谜底是 C"},
+    {"key": "eq_d", "kind": "eq", "var": "k", "value": "d", "text": "谜底是 D"},
+    {"key": "eq_e", "kind": "eq", "var": "k", "value": "e", "text": "谜底是 E"},
+    {"key": "in_bcd", "kind": "or", "var": "k", "values": ["b", "c", "d"], "text": "范围在 B、C、D 之间"},
+    {"key": "in_cde", "kind": "or", "var": "k", "values": ["c", "d", "e"], "text": "范围在 C、D、E 之间"},
+    {"key": "in_cd", "kind": "or", "var": "k", "values": ["c", "d"], "text": "范围在 C、D 之间"},
+    {"key": "in_de", "kind": "or", "var": "k", "values": ["d", "e"], "text": "范围在 D、E 之间"}
+  ],
+  "pages": {
+    "p_a":  {"text": "A", "give": ["eq_a"]},
+    "p_b":  {"text": "B", "give": ["eq_b"]},
+    "p_c":  {"text": "C", "give": ["eq_c"]},
+    "p_d":  {"text": "D", "give": ["eq_d"]},
+    "p_e":  {"text": "E", "give": ["eq_e"]},
+    "p_bcd": {"text": "范围：B、C、D", "give": ["in_bcd"]},
+    "p_cde": {"text": "范围：C、D、E", "give": ["in_cde"]},
+    "p_cd":  {"text": "范围：C、D", "give": ["in_cd"]},
+    "p_de":  {"text": "范围：D、E", "give": ["in_de"]}
+  },
+  "questions": [
+    {
+      "key": "q1",
+      "text": "第一问：本场答案落在哪组？",
+      "responses": [
+        {"when": {"k": "a"}, "page": "p_a"},
+        {"when": {"k": "b"}, "page": "p_b"},
+        {"when": {"k": "c"}, "page": "p_c"},
+        {"when": {"k": "d"}, "page": "p_d"},
+        {"when": {"k": "e"}, "page": "p_e"}
+      ],
+      "alternatives": ["p_cd", "p_cde", "p_de", "p_bcd"]
+    },
+    {
+      "key": "q2",
+      "text": "第二问：能否再缩一档？",
+      "responses": [
+        {"when": {"k": "a"}, "page": "p_a"},
+        {"when": {"k": "b"}, "page": "p_b"},
+        {"when": {"k": "c"}, "page": "p_c"}
+      ],
+      "default": "p_de",
+      "alternatives": ["p_cde", "p_cd"]
+    }
+  ],
+  "final_questions": []
+}

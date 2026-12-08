@@ -95,7 +95,16 @@ class Curator:
 
     # -- intake -------------------------------------------------------------
     def admit(self) -> FulfilmentReport:
-        """Can this library back two useful, safe pickups somewhere?"""
+        """Can this library back two useful, safe pickups somewhere?
+
+        A pickup delivered through the rule's truthful-substitute path
+        (``status="answered"``) is the same promise as a primary ``spent``
+        pickup: the inner office already hands it over and the round runner
+        accepts it.  Admission therefore searches the *same* verified pair the
+        live run uses (``_find_pair_steps``), so a first hint that is
+        compliantly replaceable and still followed by a second pickup is never
+        refused at the intake desk (the ``VALID_ALTERNATE_REFUSED`` promise).
+        """
         base_rep = Receipt.build(ticket="witness", library=self.lib.digest,
                                  puzzle_id=self.lib.puzzle_id, transcript=())
         base = self.engine.candidate_answers(base_rep.transcript)
@@ -106,28 +115,14 @@ class Curator:
                 detail=f"only {len(base)} distinct answers; two useful pickups "
                        "need at least three to keep two after two eliminations",
             )
-        for first in self.engine.question_texts():
-            step1 = self.engine.decide(self.lib.truth, base_rep.transcript, first)
-            if step1.status != "spent":
-                continue
-            rep1 = base_rep.extend(step1)
-            survivors1 = self.engine.candidate_answers(rep1.transcript)
-            if not (len(survivors1) < len(base) and len(survivors1) >= 2):
-                continue
-            for second in self.engine.question_texts():
-                if second == first:
-                    continue
-                step2 = self.engine.decide(self.lib.truth, rep1.transcript, second)
-                if step2.status != "spent":
-                    continue
-                rep2 = rep1.extend(step2)
-                survivors2 = self.engine.candidate_answers(rep2.transcript)
-                if len(survivors2) < len(survivors1) and len(survivors2) >= 2:
-                    return FulfilmentReport(
-                        puzzle_id=self.lib.puzzle_id,
-                        admissible=True, two_useful=True,
-                        witness=[step1.to_json(), step2.to_json()],
-                    )
+        pair = self._find_pair_steps(self.lib.truth)
+        if pair is not None:
+            step1, step2 = pair
+            return FulfilmentReport(
+                puzzle_id=self.lib.puzzle_id,
+                admissible=True, two_useful=True,
+                witness=[step1.to_json(), step2.to_json()],
+            )
         return FulfilmentReport(
             puzzle_id=self.lib.puzzle_id, admissible=True, two_useful=False,
             reason="no_two_useful_pickups",
@@ -136,9 +131,15 @@ class Curator:
         )
 
     # -- running a round ----------------------------------------------------
-    def _search_pair(self, truth) -> list[str] | None:
-        """Find an ordered pair of pickups that are each useful and safe under
-        ``truth``, so the round provably completes.  Returns the wordings."""
+    def _find_pair_steps(self, truth) -> tuple | None:
+        """Find an ordered pair of delivered pickups that are each useful and
+        safe under ``truth``.
+
+        Accepts both primary deliveries (``spent``) and compliant re-issues
+        (``answered``); usefulness/safety are recomputed from the record's
+        surviving distinct answers, never from the status label.  This is the
+        single search shared by intake (``admit``) and the round runner.
+        """
         base = Receipt.build(ticket="s", library=self.lib.digest,
                              puzzle_id=self.lib.puzzle_id, transcript=())
         start = base.transcript
@@ -158,8 +159,14 @@ class Curator:
                     continue
                 after2 = self.engine.candidate_answers(start + (s1, s2))
                 if len(after2) < len(after1) and len(after2) >= 2:
-                    return [first, second]
+                    return s1, s2
         return None
+
+    def _search_pair(self, truth) -> list[str] | None:
+        """Find an ordered pair of useful, safe pickups under ``truth``, so the
+        round provably completes.  Returns the wordings."""
+        pair = self._find_pair_steps(truth)
+        return None if pair is None else [pair[0].wording, pair[1].wording]
 
     def run_round(self, route: str, *,
                   choose: Callable[[Receipt, list[dict]], str] | None = None,

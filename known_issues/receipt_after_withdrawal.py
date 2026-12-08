@@ -1,5 +1,10 @@
 """A sheet already handed out remains true after stock changes."""
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+ROOT = Path(__file__).resolve().parent.parent
 
 from hintdesk import InnerOffice, Library, Station, Verifier, content_of
 from hintdesk.station import OfficeRouteAdapter
@@ -11,7 +16,7 @@ def open_desk(library, withheld=()):
 
 
 def check_receipt():
-    library = Library.from_file(str(Path("examples/chain5.json")))
+    library = Library.from_file(str(ROOT / "examples" / "chain5.json"))
     first = open_desk(library)
     receipt, step, _ = first.ask(first.open("desk-ticket"), "Q1")
     assert step.delivered_flag and step.content == content_of(library, "p_cde")

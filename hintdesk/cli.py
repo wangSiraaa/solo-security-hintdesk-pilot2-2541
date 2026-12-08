@@ -71,6 +71,15 @@ def cmd_verify(args):
     print(json.dumps(rep.summary(), ensure_ascii=False, indent=2))
 
 
+def cmd_venue_demo(args):
+    from .venue import run_demo
+    report = run_demo(verbose=not args.quiet)
+    if args.json:
+        print(json.dumps(report.summary(), ensure_ascii=False, indent=2))
+    if not report.ok:
+        sys.exit(1)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="hintdesk")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -85,6 +94,10 @@ def main(argv=None):
     v.add_argument("library")
     v.add_argument("--choices", required=True)
     v.set_defaults(fn=cmd_verify)
+    d = sub.add_parser("venue-demo")
+    d.add_argument("--json", action="store_true", help="print the machine-readable report")
+    d.add_argument("--quiet", action="store_true", help="suppress the human report")
+    d.set_defaults(fn=cmd_venue_demo)
 
     args = p.parse_args(argv)
     args.fn(args)
