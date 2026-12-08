@@ -48,6 +48,15 @@ Material
 whose content is withheld is never drawn: its worlds fall through to a truthful
 substitute, else are withdrawn with reason ``no_material``.  Withholding is part
 of the round's public configuration, so the verifier replays it exactly.
+
+History is not rewritten by a later withdrawal.  A step already carried by a
+receipt is the tamper-evident record of a page that *was* honoured; when the
+engine replays such a recorded step (to filter residual worlds or for an
+independent replay) the contents that step itself delivered are grandfathered
+back into the material view for that historical recomputation only.  Live
+decisions for a *new* question always use the current ledger, so a withdrawn
+page is never handed out again.  This is what lets a ticket continue after
+stock changes and keeps an already-collected booklet's evidence intact.
 """
 
 from __future__ import annotations
@@ -236,16 +245,23 @@ class Engine:
 
     # -- the rule -----------------------------------------------------------
     def delivery_map(self, q: Question, W: list[World], blocking: set[str],
-                     stage: int) -> dict[tuple, Decision]:
+                     stage: int, protect: Iterable[str] = ()) -> dict[tuple, Decision]:
         """Partition ``W`` into what each world receives for ``q``.
 
         Depends only on the public state (residual ``W`` and menu) plus the
         material ledger, so the desk, the booklet and the verifier compute it
         identically.  Content is unique per question across primaries and
         alternatives (validated in ``content``).
+
+        ``protect`` lists contents delivered by a step being *replayed*: they
+        stay redeemable for that historical recomputation even if the current
+        ledger has since withdrawn them (past deliveries are never erased).
+        It never affects a live decision, which passes no protection.
         """
+        protected = frozenset(protect)
+        withheld = frozenset(self._withheld) - protected
         cache_key = (q.text, frozenset(_wkey(w) for w in W),
-                     frozenset(blocking), stage, frozenset(self._withheld))
+                     frozenset(blocking), stage, withheld)
         cached = self._map_cache.get(cache_key)
         if cached is not None:
             return cached
@@ -266,11 +282,11 @@ class Engine:
             ws = groups[c]
             after = len(self.answers_in(ws))
             qualifies = (after >= 2 and after < before) if pickup else (after >= 2)
-            if qualifies and self.held(c):
+            if qualifies and c not in withheld:
                 for w in ws:
                     result[_wkey(w)] = Decision(SPENT, q.select(w), "", pickup)
             else:
-                if not self.held(c):
+                if c in withheld:
                     for w in ws:
                         withdrawn_reason[_wkey(w)] = "no_material"
                 else:
@@ -284,7 +300,7 @@ class Engine:
         for alt in q.alternatives:
             page = self.lib.pages[alt]
             c2 = content_of(self.lib, alt)
-            if not self.held(c2):
+            if c2 in withheld:
                 continue
             cand = [w for w in remaining.values()
                     if self.lib.give_true_for(page.give, w)]
@@ -310,8 +326,8 @@ class Engine:
         return result
 
     def offered(self, q: Question, W: list[World], blocking: set[str],
-                stage: int) -> tuple[str, ...]:
-        dm = self.delivery_map(q, W, blocking, stage)
+                stage: int, protect: Iterable[str] = ()) -> tuple[str, ...]:
+        dm = self.delivery_map(q, W, blocking, stage, protect=protect)
         return tuple(sorted({
             content_of(self.lib, d.page_id)
             for d in dm.values() if d.page_id is not None
@@ -342,15 +358,17 @@ class Engine:
         prefix = tuple(prefix)
         return self._step(world, prefix, q), self._decision(world, prefix, q)
 
-    def _step(self, world: World, prefix: tuple[Step, ...], q: Question) -> Step:
+    def _step(self, world: World, prefix: tuple[Step, ...], q: Question,
+              _protect: Iterable[str] = ()) -> Step:
         kind = self.kind_of(q.text)
         blocking, stage = self._used_stage(prefix)
         guard = self._guard(q, blocking, stage)
         if guard is not None:
             return Step(q.text, kind, stage, REFUSED, (), (), guard)
         W = self.residual(prefix)
-        offered = self.offered(q, W, blocking, stage)
-        d = self.delivery_map(q, W, blocking, stage)[_wkey(world)]
+        offered = self.offered(q, W, blocking, stage, protect=_protect)
+        d = self.delivery_map(q, W, blocking, stage,
+                               protect=_protect)[_wkey(world)]
         delivered = ()
         if d.page_id is not None:
             page = self.lib.pages[d.page_id]
@@ -380,7 +398,14 @@ class Engine:
             if q is None:
                 res = ()
             else:
-                res = tuple(w for w in prev if self._step(w, prefix[:-1], q) == step)
+                # Replaying a recorded delivery: the content this very step
+                # handed over was redeemable when the record was made, so a
+                # withdrawal that happened later must not rewrite the step.
+                protect = tuple(d.content for d in step.delivered)
+                res = tuple(
+                    w for w in prev
+                    if self._step(w, prefix[:-1], q, _protect=protect) == step
+                )
         self._residual_cache[prefix] = res
         return res
 

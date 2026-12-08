@@ -9,17 +9,27 @@ receipt under each hypothesised truth.
 
 ```
 hintdesk/
-  content.py   immutable library: fields, alias groups, statements, pages, questions
-  engine.py    THE public rules — one deterministic delivery map for every route
-  receipts.py  public, tamper-evident transcript carried between stations
-  booklet.py   route A: precompiled branches for an outside hint-giver (no question bank)
-  desk.py      route B: inner office, live, honours only material it can redeem
-  station.py   serves a reader; opens/continues receipts; keeps a hand-over ledger
-  verify.py    independent replay under every hypothesis; cross-path agreement
-  curator.py   intake (can a library back two useful pickups?) + round runner
-  cli.py       admit / menu / round / verify
-examples/      lantern.json, chain5.json, final_asym.json, twoways.json
-tests/         51 tests (content, engine, routes, verifier, acceptance)
+  content.py     immutable library: fields, alias groups, statements, pages, questions
+  engine.py      THE public rules — one deterministic delivery map for every route
+  receipts.py    public, tamper-evident transcript carried between stations
+  booklet.py     route A: precompiled branches for an outside hint-giver (no question bank)
+  desk.py        route B: inner office, live, honours only material it can redeem
+  station.py     serves a reader; opens/continues receipts; keeps a hand-over ledger
+  verify.py      independent replay under every hypothesis; cross-path agreement
+  curator.py     intake (can a library back two useful pickups?) + round runner
+  audit.py       hash-chained append-only history (content-evidence vs duty events)
+  publishing.py  出版审签: Version + MaterialScope, CuratorSide feasibility proof
+                 (可办证明), signed Signoff, capacity-governed SigningDesk,
+                 OperatorBadge (挂牌人)
+  cabinet.py     外校柜机: Cabinet receives credentials, shelves / switches version /
+                 locks withdrawn material, ReaderEndpoint, cross-machine CabinetFleet
+  cli.py         admit / menu / round / verify
+examples/        lantern.json, chain5.json, final_asym.json, twoways.json,
+                 school_original.json (普通版 v1), school_supplement.json (替代首张 v2),
+                 school_cabinet.py (the end-to-end school-cabinet rehearsal, Path A)
+known_issues/    two executable gap rehearsals: alternate_admission.py,
+                 receipt_after_withdrawal.py
+tests/           78 tests (content, engine, routes, verifier, acceptance, publishing/cabinet)
 ```
 
 Run the tests (no third-party deps; Python 3.10+):
@@ -27,6 +37,19 @@ Run the tests (no third-party deps; Python 3.10+):
 ```
 python3 -m unittest discover -s tests -p 'test_*.py' -t tests
 ```
+
+Run the two gap rehearsals (the package is `pip install -e .`-able, or set
+`PYTHONPATH=.`):
+
+```
+python3 known_issues/alternate_admission.py        # VALID_ALTERNATE_REFUSED fixed
+python3 known_issues/receipt_after_withdrawal.py   # PAST_DELIVERY_ERASED fixed
+python3 examples/school_cabinet.py                 # 56-check Path A delivery rehearsal
+```
+
+The original task commit is preserved in a git worktree on branch
+`original-task-2542` (`git worktree list`); the rehearsals were first run
+there against the pristine code to reproduce both gaps.
 
 Try the demo library:
 
@@ -99,3 +122,66 @@ receipts share survivors — the "different paths, same record" case.
 * two different questions form the same reader record (`twoways`);
 * both stations can retrieve the pages they actually handed over (station
   ledger).
+
+## Publication sign-off and school cabinets (出版审签 / 外校书柜)
+
+The narrative layer of the task maps one-to-one onto the modules above:
+
+* **Version + material scope** — `publishing.Version` wraps one immutable
+  `Library` (identity = puzzle id + `Library.digest` + version id);
+  `publishing.MaterialScope` is the exact set of page *contents* a credential
+  may carry.  A `Signoff` is signed over `(version, scope, proof, signer,
+  shift, effective_after, …)`; an empty signer or empty/bad signature raises
+  `SigningError` and a cabinet rejects the credential (`CabinetRejected`).
+* **Curator proof (可办证明)** — `CuratorSide.issue(version)` runs
+  `Curator.admit` plus real rounds on both routes and stores the actual
+  pickup records.  The ordinary `school_original.json` is backed by
+  `["spent","spent"]` (survivors 5→3→2); the substitute-first
+  `school_supplement.json` is backed by `["answered","spent"]` with the same
+  counts.  The proof is a hashed, tamper-evident document and can be issued
+  under a material ledger to show a lawful in-window withdrawal's effect.
+  `Curator.admit` now accepts a pair whose first/second delivery is a truthful
+  substitute (`status="answered"`) — the `VALID_ALTERNATE_REFUSED` gap.
+* **Past deliveries survive stock changes** — the engine grandfather the
+  contents a recorded step itself delivered while *replaying that step*
+  (residual filtering and `Verifier`); live decisions still use the current
+  ledger.  Withdrawing `p_cde` after it was handed out leaves the receipt
+  replaying to the same 3 survivors and lets the ticket continue to `p_de`
+  (`receipt_after_withdrawal.py`).
+* **Signing capacity and time gates** — `SigningDesk(Approver(...,
+  capacity=1))` signs at most one new version per shift (a second sign raises
+  `SigningCapacityError("approver_capacity_exhausted")`); `sign_full(...,
+  effective_after=EVENING)` makes a compat edition switchable only after the
+  evening tick.
+* **External cabinet** — `cabinet.Cabinet` verifies the 挂牌人 `OperatorBadge`
+  (signed, time-windowed, cabinet-bound, action-authorized; empty/forged/
+  expired/wrong-cabinet/revoked badges raise `AuthorityError`), enforces
+  `ReceivePolicy.allowed_versions` / `allowed_contents`, then `receive`
+  really builds a restricted station whose office honours only the signed
+  scope; `activate` switches versions (returning a structured
+  `ApplyResult` with `gate_closed` / `scope_shortfall` and the missing
+  range), and `lock_contents` locks withdrawn material.  Every action is an
+  event in a hash-chained `AuditLog`; per-ticket `handed_over` history and
+  `CabinetFleet.booklet_history` give reviewable cross-machine records.
+* **Reader boundary** — `Cabinet.reader` (`ReaderEndpoint`) exposes only
+  `open/menu/ask/pages_taken`; reader records carry content hashes and text,
+  never page ids, the truth, statement keys, signatures, internal notes, or
+  unselected alternative pages (asking for a page id raises `KeyError`).
+* **Independent observations** — `AuditLog.content_changes()` /
+  `duty_changes()` separate content-evidence events (shelve/activate/lock…)
+  from handler-duty events (`handler_logged_in`/`handler_changed`); swapping
+  the 挂牌人 appends one duty event and no content event.
+
+### The two-school scheduling resolution
+
+`examples/school_cabinet.py` hands over **Path A — capacity-scoped batch
+shelving** (the route the task says is sufficient): the single on-duty sign
+covers the two contents the pre-class class redeems; the reader collects
+`p_cde` (answered) at `cab-new-pre` and `p_de` (spent) at the second machine
+`cab-new-pre-2`; after the evening tick the old compat cabinet's v2 switch
+returns `scope_shortfall` (clear 欠交, 5 missing contents) while the
+transitionally retained v1 serves the evening reader both pages (clear 可领).
+`tests/test_publishing.py` additionally verifies **Path B** — the centralized
+full compat sign-off with the evening gate: activation is denied before the
+gate and succeeds after it, while the pre-class school is served by the
+still-valid transitional v1.

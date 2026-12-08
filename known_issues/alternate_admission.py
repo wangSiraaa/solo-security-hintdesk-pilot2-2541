@@ -1,8 +1,13 @@
 """Admission must count a truthful substitute that really supports two pickups."""
 import json
+import sys
 from pathlib import Path
 
-from hintdesk import Curator, Library
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from hintdesk import Curator, Library  # noqa: E402
 
 
 def play(curator, expected):
@@ -14,7 +19,7 @@ def play(curator, expected):
 
 
 def check_admission():
-    raw = json.loads(Path("examples/chain5.json").read_text())
+    raw = json.loads((ROOT / "examples" / "chain5.json").read_text())
     ordinary = Curator(Library.from_dict(raw))
     play(ordinary, ["spent", "spent"])
     assert ordinary.admit().two_useful

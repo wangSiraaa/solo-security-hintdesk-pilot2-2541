@@ -106,7 +106,11 @@ class Verifier:
             q = self.engine._by_text.get(observed.wording)
             if q is None:
                 return False, f"step {i}: unknown wording {observed.wording!r}"
-            emitted = self.engine._step(world, prefix, q)
+            # A recorded delivery is history: its own content stays redeemable
+            # while this step is replayed, even under a ledger that has since
+            # withdrawn it (see Engine's past-delivery grandfathering).
+            protect = tuple(d.content for d in observed.delivered)
+            emitted = self.engine._step(world, prefix, q, _protect=protect)
             if emitted != observed:
                 return False, self._explain(i, emitted, observed)
             prefix = prefix + (emitted,)

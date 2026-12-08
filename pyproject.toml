@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hintdesk"
+version = "0.1.0"
+description = "Candidate-honest hint issuance: two safe useful pickups per ticket, replayable across stations"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools]
+packages = ["hintdesk"]
